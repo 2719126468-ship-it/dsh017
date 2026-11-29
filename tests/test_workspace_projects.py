@@ -395,6 +395,94 @@ class WorkspaceProjectApiTests(unittest.TestCase):
             "name": "duplicate.md", "project_id": self.project_id,
         })
         self.assertEqual(duplicate.status_code, 409)
+    def test_workspace_mutations_reject_non_object_json_without_writing(self):
+        project = self.client.post("/api/workspace/projects", json={
+            "name": "JSON shape " + uuid.uuid4().hex[:8],
+            "description": "must remain unchanged",
+        })
+        self.assertEqual(project.status_code, 201)
+        project_id = project.get_json()["item"]["id"]
+        self.project_id = project_id
+
+        created = self.client.post("/api/workspace/files", json={
+            "name": "stable.txt", "project_id": project_id,
+        })
+        self.assertEqual(created.status_code, 201)
+        file_id = created.get_json()["id"]
+        self.file_ids.append(file_id)
+        saved = self.client.put("/api/workspace/files/%d" % file_id, json={
+            "content": "original content", "base_version": 1,
+        })
+        self.assertEqual(saved.status_code, 200)
+
+        project_before = self.client.get(
+            "/api/workspace/projects/" + project_id
+        ).get_json()["item"]
+        file_before = self.client.get(
+            "/api/workspace/files/%d" % file_id
+        ).get_json()
+        project_count_before = len(
+            self.client.get("/api/workspace/projects").get_json()["items"]
+        )
+        file_ids_before = {
+            item["id"] for item in self.client.get(
+                "/api/workspace/files?project_id=" + project_id
+            ).get_json()["items"]
+        }
+        self.assertEqual(
+            self.client.get("/api/workspace/rules").get_json()["items"],
+            [],
+        )
+
+        mutation_routes = (
+            ("POST", "/api/workspace/projects"),
+            ("PUT", "/api/workspace/projects/" + project_id),
+            ("POST", "/api/workspace/files"),
+            ("POST", "/api/workspace/files/%d/restore" % file_id),
+            ("PATCH", "/api/workspace/files/%d" % file_id),
+            ("PUT", "/api/workspace/files/%d" % file_id),
+            ("POST", "/api/workspace/rules"),
+        )
+        invalid_json_values = (
+            [{"unexpected": "array"}],
+            "not-an-object",
+            7,
+        )
+        for payload in invalid_json_values:
+            for method, path in mutation_routes:
+                with self.subTest(method=method, path=path, payload_type=type(payload).__name__):
+                    response = self.client.open(path, method=method, json=payload)
+                    self.assertEqual(response.status_code, 400, response.get_data(as_text=True))
+                    self.assertEqual(
+                        response.get_json()["message"],
+                        "请求参数必须是 JSON 对象",
+                    )
+
+        self.assertEqual(
+            len(self.client.get("/api/workspace/projects").get_json()["items"]),
+            project_count_before,
+        )
+        self.assertEqual(
+            self.client.get("/api/workspace/projects/" + project_id).get_json()["item"],
+            project_before,
+        )
+        current_file = self.client.get("/api/workspace/files/%d" % file_id).get_json()
+        self.assertEqual(current_file["name"], file_before["name"])
+        self.assertEqual(current_file["content"], file_before["content"])
+        self.assertEqual(current_file["version"], file_before["version"])
+        self.assertEqual(
+            {
+                item["id"] for item in self.client.get(
+                    "/api/workspace/files?project_id=" + project_id
+                ).get_json()["items"]
+            },
+            file_ids_before,
+        )
+        self.assertEqual(
+            self.client.get("/api/workspace/rules").get_json()["items"],
+            [],
+        )
+
     def test_default_workspace_cannot_be_deleted(self):
         response = self.client.delete("/api/workspace/projects/default")
         self.assertEqual(response.status_code, 400)
