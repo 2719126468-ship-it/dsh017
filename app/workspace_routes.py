@@ -135,6 +135,14 @@ _AUTO_BLOCK_THRESHOLD = 3
 _AUTO_GUARD_LOCK = threading.Lock()
 
 
+def _workspace_json_object_or_error():
+    """Require a JSON object for Workspace mutation endpoints."""
+    body = request.get_json(force=True, silent=True)
+    if not isinstance(body, dict):
+        return None, (jsonify({"code": -1, "message": "请求参数必须是 JSON 对象"}), 400)
+    return body, None
+
+
 def _ws_scope_check(file_name):
     """Validate a virtual workspace filename; no filesystem path is accepted."""
     if not isinstance(file_name, str) or not file_name or len(file_name) > 180:
@@ -197,7 +205,9 @@ def api_ws_rules():
             c.close()
         return jsonify({"code": 0, "items": [dict(r) for r in rows]})
     if request.method == "POST":
-        body = request.get_json(force=True, silent=True) or {}
+        body, error = _workspace_json_object_or_error()
+        if error:
+            return error
         fp = (body.get("file_pattern") or "").strip()
         op = (body.get("operation") or "edit").strip()
         action = (body.get("action") or "ask").strip()
@@ -453,7 +463,9 @@ def api_ws_projects():
             c.close()
         return jsonify({"code": 0, "items": [dict(row) for row in rows]})
 
-    body = request.get_json(force=True, silent=True) or {}
+    body, error = _workspace_json_object_or_error()
+    if error:
+        return error
     name = body.get("name")
     description = body.get("description", "")
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
@@ -514,7 +526,9 @@ def api_ws_project(project_id):
             c.close()
         return jsonify({"code": 0})
 
-    body = request.get_json(force=True, silent=True) or {}
+    body, error = _workspace_json_object_or_error()
+    if error:
+        return error
     name = body.get("name")
     description = body.get("description", "")
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
@@ -542,7 +556,9 @@ def api_ws_project(project_id):
 @workspace_bp.route("/api/workspace/files", methods=["GET", "POST"])
 def api_ws_files():
     if request.method == "POST":
-        body = request.get_json(force=True, silent=True) or {}
+        body, error = _workspace_json_object_or_error()
+        if error:
+            return error
         name = body.get("name")
         project_id = body.get("workspace_id", body.get("project_id", "default"))
         parent_id = body.get("parent_id")
@@ -641,7 +657,9 @@ def api_ws_file_versions(file_id):
 
 @workspace_bp.route("/api/workspace/files/<int:file_id>/restore", methods=["POST"])
 def api_ws_file_restore(file_id):
-    body = request.get_json(force=True, silent=True) or {}
+    body, error = _workspace_json_object_or_error()
+    if error:
+        return error
     version_id = body.get("version_id")
     base_version = body.get("base_version")
     if (
@@ -698,7 +716,9 @@ def api_ws_file(file_id):
         return jsonify({"code": 0, **dict(row)})
 
     if request.method == "PATCH":
-        body = request.get_json(force=True, silent=True) or {}
+        body, error = _workspace_json_object_or_error()
+        if error:
+            return error
         name = body.get("name")
         if not isinstance(name, str) or not _ws_scope_check(name.strip()):
             return jsonify({"code": -1, "message": "新名称无效"}), 400
@@ -728,7 +748,9 @@ def api_ws_file(file_id):
         return jsonify({"code": 0, "name": name})
 
     if request.method == "PUT":
-        body = request.get_json(force=True, silent=True) or {}
+        body, error = _workspace_json_object_or_error()
+        if error:
+            return error
         content = body.get("content", "")
         base_version = body.get("base_version")
         if not isinstance(content, str) or len(content) > 1_000_000:
