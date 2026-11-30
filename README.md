@@ -82,7 +82,7 @@ nohup ./run_sidecars.sh > "$DSH017_DATA_DIR/logs/sidecars-supervisor.out" 2>&1 &
 
 四个 Web 服务统一添加 `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy` 与收紧的 `Permissions-Policy` 浏览器响应头；目前未引入会破坏现有内联页面脚本的严格 CSP。
 
-B 站与小说的封面代理只返回 JPEG/PNG/WebP/GIF/AVIF 图片类型，声明体积超过 5 MiB 的响应会被拒绝；未知长度的流也会被限制在 5 MiB 内，且不跟随上游重定向。工作区 AI 自动应用必须使用管理员 Token 和明确的 `mode=auto`；未知模式或字段类型错误会在访问数据库前拒绝。
+B 站与小说的封面代理只返回 JPEG/PNG/WebP/GIF/AVIF 图片类型，声明体积超过 5 MiB 的响应会被拒绝；未知长度的流也会被限制在 5 MiB 内。B 站视频分段代理只接受 `video/mp4`、`video/webm`、`video/x-flv` 或 `application/octet-stream`，单次上游响应最多 512 MiB；声明长度超限会在转发前拒绝，未知长度流也会被限制在 512 MiB 内。图片与视频代理均不跟随上游重定向，视频响应额外设置 `X-Content-Type-Options: nosniff`。工作区 AI 自动应用必须使用管理员 Token 和明确的 `mode=auto`；未知模式或字段类型错误会在访问数据库前拒绝。
 
 ### 小说搜索代理与隐私
 

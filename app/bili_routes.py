@@ -12,8 +12,14 @@ from flask import Blueprint, request, jsonify, Response
 from app.bili_client import client, UA
 from app.metrics import _metric_inc, _playurl_cache_get, _playurl_cache_set
 from app.db import db_history_add
-from app.security import (validate_remote_url, safe_image_content_type,
-                          image_response_size_within_limit, iter_limited_response)
+from app.security import (
+    validate_remote_url,
+    safe_image_content_type,
+    safe_video_content_type,
+    image_response_size_within_limit,
+    response_size_within_limit,
+    iter_limited_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +29,7 @@ _MAX_SEARCH_KEYWORD_CHARS = 100
 _MAX_SEARCH_PAGE = 100
 _MAX_AUDIO_BYTES = 128 * 1024 * 1024
 _MAX_PROXY_IMAGE_BYTES = 5 * 1024 * 1024
+_MAX_PROXY_VIDEO_BYTES = 512 * 1024 * 1024
 _MEDIA_HOSTS = ("bilivideo.com", "bilivideo.cn", "hdslb.com", "bilibili.com")
 
 def _safe_unlink(path):
@@ -449,22 +456,50 @@ def api_proxy():
     rng = request.headers.get("Range")
     if rng:
         headers["Range"] = rng
+
+    upstream = None
     try:
-        r = client.s.get(u, headers=headers, stream=True, timeout=(5, 30), allow_redirects=False)
+        upstream = client.s.get(
+            u,
+            headers=headers,
+            stream=True,
+            timeout=(5, 30),
+            allow_redirects=False,
+        )
+        if upstream.status_code not in (200, 206):
+            upstream.close()
+            return "", 502
+
+        content_type = safe_video_content_type(upstream)
+        if content_type is None:
+            upstream.close()
+            return "", 415
+        if not response_size_within_limit(upstream, _MAX_PROXY_VIDEO_BYTES):
+            upstream.close()
+            return "", 413
+
+        resp = Response(
+            iter_limited_response(
+                upstream, _MAX_PROXY_VIDEO_BYTES, chunk_size=64 * 1024
+            ),
+            status=upstream.status_code,
+            content_type=content_type,
+        )
+        for header in ("Content-Range", "Accept-Ranges", "Content-Length"):
+            if header in upstream.headers:
+                resp.headers[header] = upstream.headers[header]
+        resp.headers["Accept-Ranges"] = "bytes"
+        resp.headers["Access-Control-Expose-Headers"] = (
+            "Content-Length, Content-Range, Accept-Ranges"
+        )
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.call_on_close(upstream.close)
+        return resp
     except Exception:
+        if upstream is not None:
+            try:
+                upstream.close()
+            except Exception:
+                pass
         logger.exception("video proxy request failed")
-        return "upstream unavailable", 502
-    def gen():
-        try:
-            for chunk in r.iter_content(chunk_size=64*1024):
-                if chunk:
-                    yield chunk
-        finally:
-            r.close()
-    resp = Response(gen(), status=r.status_code,
-                    content_type=r.headers.get("Content-Type", "video/mp4"))
-    for h in ("Content-Range","Accept-Ranges","Content-Length"):
-        if h in r.headers: resp.headers[h] = r.headers[h]
-    resp.headers["Accept-Ranges"] = "bytes"
-    resp.headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Range, Accept-Ranges"
-    return resp
+        return "", 502

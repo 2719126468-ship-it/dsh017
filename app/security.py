@@ -47,6 +47,13 @@ _SAFE_IMAGE_CONTENT_TYPES = frozenset({
     "image/avif",
 })
 
+_SAFE_VIDEO_CONTENT_TYPES = frozenset({
+    "video/mp4",
+    "video/webm",
+    "video/x-flv",
+    "application/octet-stream",
+})
+
 
 def safe_image_content_type(response):
     """Return a normalized allowlisted image MIME type, or None."""
@@ -55,8 +62,15 @@ def safe_image_content_type(response):
     return media_type if media_type in _SAFE_IMAGE_CONTENT_TYPES else None
 
 
-def image_response_size_within_limit(response, max_bytes):
-    """Reject invalid or oversized declared lengths; unknown lengths are streamed bounded."""
+def safe_video_content_type(response):
+    """Return a normalized allowlisted video-segment MIME type, or None."""
+    raw = response.headers.get("Content-Type", "")
+    media_type = raw.split(";", 1)[0].strip().lower()
+    return media_type if media_type in _SAFE_VIDEO_CONTENT_TYPES else None
+
+
+def response_size_within_limit(response, max_bytes):
+    """Reject invalid or oversized declared lengths; unknown lengths must be streamed bounded."""
     raw = response.headers.get("Content-Length")
     if raw in (None, ""):
         return True
@@ -65,6 +79,11 @@ def image_response_size_within_limit(response, max_bytes):
     except (TypeError, ValueError):
         return False
     return 0 <= size <= max_bytes
+
+
+def image_response_size_within_limit(response, max_bytes):
+    """Backward-compatible image response size check."""
+    return response_size_within_limit(response, max_bytes)
 
 
 def iter_limited_response(response, max_bytes, chunk_size=32 * 1024):
