@@ -63,7 +63,7 @@ class VideoProxyRouteTests(unittest.TestCase):
         self.url = "https://upos-sz-mirror.bilivideo.com/video.mp4"
 
     def request_proxy(self, upstream=None, headers=None):
-        with patch("app.bili_routes.validate_remote_url", return_value=True), \\
+        with patch("app.bili_routes.validate_remote_url", return_value=True), \
              patch.object(bili_routes.client.s, "get", return_value=upstream) as get:
             response = self.client.get(
                 "/api/proxy",
@@ -74,7 +74,7 @@ class VideoProxyRouteTests(unittest.TestCase):
         return response, get
 
     def test_proxy_rejects_untrusted_url_before_network_access(self):
-        with patch("app.bili_routes.validate_remote_url", return_value=False), \\
+        with patch("app.bili_routes.validate_remote_url", return_value=False), \
              patch.object(bili_routes.client.s, "get") as get:
             response = self.client.get(
                 "/api/proxy", query_string={"u": "http://127.0.0.1/private"}
