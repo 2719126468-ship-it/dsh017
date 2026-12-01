@@ -169,6 +169,22 @@ def _check_empty_destination(path: Path, label: str) -> None:
     if path.exists() and (not path.is_dir() or any(path.iterdir())):
         raise BackupError(label + " destination must be a new or empty directory")
 
+def _create_restore_destination(path: Path, label: str) -> None:
+    """Create a new restore directory with owner-only POSIX permissions.
+
+    If an empty directory already exists, preserve its user-managed mode.
+    Recheck on FileExistsError to avoid changing a directory created after
+    the initial preflight validation.
+    """
+    try:
+        path.mkdir(parents=True, mode=0o700)
+    except FileExistsError:
+        _check_empty_destination(path, label)
+        return
+    if os.name == "posix":
+        os.chmod(path, 0o700)
+
+
 
 def _restore(args) -> tuple[Path, Path]:
     archive_path = Path(args.archive).expanduser().absolute()
@@ -258,8 +274,8 @@ def _restore(args) -> tuple[Path, Path]:
             for preset in staged_presets.iterdir():
                 preset.read_text(encoding="utf-8")
 
-            data_dir.mkdir(parents=True, exist_ok=True)
-            preset_dir.mkdir(parents=True, exist_ok=True)
+            _create_restore_destination(data_dir, "data")
+            _create_restore_destination(preset_dir, "preset")
             copied = []
             try:
                 for item in staged_data.iterdir():
