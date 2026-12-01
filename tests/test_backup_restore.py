@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -199,6 +200,41 @@ class IsolatedBackupRestoreTests(unittest.TestCase):
         )
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "existing user data")
         self.assertFalse(target_presets.exists())
+
+
+    @unittest.skipUnless(os.name == "posix", "POSIX directory permissions are required")
+    def test_restore_creates_new_destination_directories_with_owner_only_permissions(self):
+        archive_path = self.create_backup()
+        restored_data = self.root / "private-restored-data"
+        restored_presets = self.root / "private-restored-presets"
+
+        self.run_tool(
+            "restore", "--archive", archive_path, "--data-dir",
+            restored_data, "--preset-dir", restored_presets,
+        )
+
+        self.assertEqual(restored_data.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(restored_presets.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((restored_data / "bili_data.db").stat().st_mode & 0o777, 0o600)
+        self.assertEqual((restored_presets / "Writing.txt").stat().st_mode & 0o777, 0o600)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX directory permissions are required")
+    def test_restore_preserves_permissions_of_existing_empty_destinations(self):
+        archive_path = self.create_backup()
+        restored_data = self.root / "existing-empty-data"
+        restored_presets = self.root / "existing-empty-presets"
+        restored_data.mkdir(mode=0o750)
+        restored_presets.mkdir(mode=0o710)
+        os.chmod(restored_data, 0o750)
+        os.chmod(restored_presets, 0o710)
+
+        self.run_tool(
+            "restore", "--archive", archive_path, "--data-dir",
+            restored_data, "--preset-dir", restored_presets,
+        )
+
+        self.assertEqual(restored_data.stat().st_mode & 0o777, 0o750)
+        self.assertEqual(restored_presets.stat().st_mode & 0o777, 0o710)
 
 
 if __name__ == "__main__":
