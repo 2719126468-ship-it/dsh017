@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import hashlib
 import io
 import json
@@ -32,6 +33,52 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _check_file_size(path: Path, label: str) -> int:
+    """Reject an oversized backup input before any whole-file validation."""
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise BackupError("could not inspect backup input: " + label) from exc
+    if size > MAX_FILE_BYTES:
+        raise BackupError("file exceeds backup size limit: " + label)
+    return size
+
+
+def _read_bounded_bytes(path: Path, label: str) -> bytes:
+    """Read a small structured input without trusting a prior stat alone."""
+    _check_file_size(path, label)
+    try:
+        with path.open("rb") as stream:
+            content = stream.read(MAX_FILE_BYTES + 1)
+    except OSError as exc:
+        raise BackupError("could not read backup input: " + label) from exc
+    if len(content) > MAX_FILE_BYTES:
+        raise BackupError("file exceeds backup size limit: " + label)
+    return content
+
+
+def _validate_utf8_file(path: Path, label: str) -> None:
+    """Validate a preset incrementally, with a hard bound if it grows while read."""
+    _check_file_size(path, label)
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    total = 0
+    try:
+        with path.open("rb") as stream:
+            while True:
+                chunk = stream.read(64 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_FILE_BYTES:
+                    raise BackupError("file exceeds backup size limit: " + label)
+                decoder.decode(chunk, final=False)
+            decoder.decode(b"", final=True)
+    except UnicodeDecodeError as exc:
+        raise BackupError("preset is not valid UTF-8: " + label.rsplit("/", 1)[-1]) from exc
+    except OSError as exc:
+        raise BackupError("could not read backup input: " + label) from exc
 
 
 def _regular_file(path: Path) -> bool:
@@ -75,6 +122,7 @@ def _backup(args) -> Path:
             with sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True, timeout=15) as source:
                 with sqlite3.connect(db_snapshot) as target:
                     source.backup(target)
+            _check_file_size(db_snapshot, "database.sqlite3")
             _integrity_check(db_snapshot)
         except sqlite3.DatabaseError as exc:
             raise BackupError("could not create a consistent SQLite snapshot") from exc
@@ -85,7 +133,8 @@ def _backup(args) -> Path:
             if not _regular_file(provider_config):
                 raise BackupError("providers.json is not a regular file")
             try:
-                parsed = json.loads(provider_config.read_text(encoding="utf-8"))
+                raw_config = _read_bounded_bytes(provider_config, "providers.json")
+                parsed = json.loads(raw_config.decode("utf-8"))
                 if not isinstance(parsed, list):
                     raise ValueError("provider config must be an array")
             except (OSError, UnicodeError, ValueError) as exc:
@@ -102,10 +151,7 @@ def _backup(args) -> Path:
                     raise BackupError("preset is not a regular file: " + item.name)
                 if item.name in ("", ".", "..") or "/" in item.name or "\\" in item.name:
                     raise BackupError("unsafe preset filename")
-                try:
-                    item.read_text(encoding="utf-8")
-                except (OSError, UnicodeError) as exc:
-                    raise BackupError("preset is not valid UTF-8: " + item.name) from exc
+                _validate_utf8_file(item, "presets/" + item.name)
                 payloads["presets/" + item.name] = item
 
         if len(payloads) > MAX_FILES:
@@ -113,9 +159,7 @@ def _backup(args) -> Path:
         manifest_files = []
         total_size = 0
         for name, path in sorted(payloads.items()):
-            size = path.stat().st_size
-            if size > MAX_FILE_BYTES:
-                raise BackupError("file exceeds backup size limit: " + name)
+            size = _check_file_size(path, name)
             total_size += size
             manifest_files.append({"path": name, "size": size, "sha256": _sha256(path)})
         if total_size > MAX_TOTAL_BYTES:
