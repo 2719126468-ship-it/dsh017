@@ -22,6 +22,16 @@ MAX_FILE_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
 
 
+def _unique_json_object(pairs):
+    """Reject duplicate JSON keys instead of silently accepting the last value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise BackupError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
 class BackupError(RuntimeError):
     pass
 
@@ -85,7 +95,7 @@ def _backup(args) -> Path:
             if not _regular_file(provider_config):
                 raise BackupError("providers.json is not a regular file")
             try:
-                parsed = json.loads(provider_config.read_text(encoding="utf-8"))
+                parsed = json.loads(provider_config.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object)
                 if not isinstance(parsed, list):
                     raise ValueError("provider config must be an array")
             except (OSError, UnicodeError, ValueError) as exc:
@@ -219,7 +229,7 @@ def _restore(args) -> tuple[Path, Path]:
                 manifest_stream = archive.extractfile("manifest.json")
                 if manifest_stream is None:
                     raise BackupError("manifest.json is missing")
-                manifest = json.loads(manifest_stream.read(1024 * 1024 + 1).decode("utf-8"))
+                manifest = json.loads(manifest_stream.read(1024 * 1024 + 1).decode("utf-8"), object_pairs_hook=_unique_json_object)
                 if not isinstance(manifest, dict) or manifest.get("format") != "dsh017-data-backup" or manifest.get("version") != 1:
                     raise BackupError("unsupported backup format")
                 listed = manifest.get("files")

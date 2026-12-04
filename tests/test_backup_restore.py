@@ -201,5 +201,32 @@ class IsolatedBackupRestoreTests(unittest.TestCase):
         self.assertFalse(target_presets.exists())
 
 
+    def test_restore_rejects_duplicate_manifest_json_keys_without_creating_destination(self):
+        archive_path = self.create_backup()
+        ambiguous = self.root / "duplicate-manifest-key.tar.gz"
+        with tarfile.open(archive_path, "r:gz") as source, tarfile.open(ambiguous, "w:gz") as target:
+            for member in source.getmembers():
+                stream = source.extractfile(member)
+                data = stream.read() if stream is not None else b""
+                if member.name == "manifest.json":
+                    needle = b'"version": 1'
+                    self.assertIn(needle, data)
+                    data = data.replace(needle, b'"version": 1, "version": 1', 1)
+                info = tarfile.TarInfo(member.name)
+                info.size = len(data)
+                info.mode = 0o600
+                target.addfile(info, io.BytesIO(data))
+
+        restored_data = self.root / "duplicate-key-data"
+        restored_presets = self.root / "duplicate-key-presets"
+        result = self.run_tool(
+            "restore", "--archive", ambiguous, "--data-dir",
+            restored_data, "--preset-dir", restored_presets, expected=2,
+        )
+        self.assertIn("duplicate JSON object key", result.stderr)
+        self.assertFalse(restored_data.exists())
+        self.assertFalse(restored_presets.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
