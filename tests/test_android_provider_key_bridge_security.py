@@ -23,13 +23,16 @@ class AndroidProviderKeyBridgeSecurityTests(unittest.TestCase):
 
     def test_webview_bridge_exposes_only_write_only_save_method(self):
         methods = re.findall(
-            r"@JavascriptInterface\\s+public\\s+([A-Za-z0-9_<>, ?]+?)\\s+([A-Za-z0-9_]+)\\s*\\(",
+            r"@JavascriptInterface\s+public\s+([A-Za-z0-9_<>, ?]+?)\s+([A-Za-z0-9_]+)\s*\(",
             self.bridge,
         )
         self.assertEqual(methods, [("boolean", "save")])
 
     def test_bridge_does_not_return_or_read_provider_credentials(self):
-        self.assertNotRegex(self.bridge, r"@JavascriptInterface[\\s\\S]{0,160}\\b(?:String|char\\[\\]|JSONObject|Map)\\s+(?:get|read|load|export)")
+        self.assertNotRegex(
+            self.bridge,
+            r"@JavascriptInterface[\s\S]{0,160}\b(?:String|char\[\]|JSONObject|Map)\s+(?:get|read|load|export)",
+        )
         self.assertIn("apiKeyStore.saveProviderKey(providerId, apiKey)", self.bridge)
         self.assertIn("return true;", self.bridge)
 
