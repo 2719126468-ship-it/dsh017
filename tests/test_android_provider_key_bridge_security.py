@@ -52,6 +52,15 @@ class AndroidProviderKeyBridgeSecurityTests(unittest.TestCase):
             with self.subTest(required=required):
                 self.assertIn(required, guard)
 
+    def test_bridge_rejects_missing_values_and_oversized_keys_before_persisting(self):
+        guard = re.search(
+            r"if\\s*\\(providerId == null \\|\\| apiKey == null \\|\\| apiKey\\.length\\(\\) > 4096\\)\\s*return false;",
+            self.bridge,
+        )
+        self.assertIsNotNone(guard)
+        persist = self.bridge.index("apiKeyStore.saveProviderKey(providerId, apiKey)")
+        self.assertLess(guard.start(), persist)
+
 
 if __name__ == "__main__":
     unittest.main()
