@@ -54,7 +54,7 @@ class AndroidProviderKeyBridgeSecurityTests(unittest.TestCase):
 
     def test_bridge_rejects_missing_values_and_oversized_keys_before_persisting(self):
         guard = re.search(
-            r"if\\s*\\(providerId == null \\|\\| apiKey == null \\|\\| apiKey\\.length\\(\\) > 4096\\)\\s*return false;",
+            r"if\s*\(providerId == null \|\| apiKey == null \|\| apiKey\.length\(\) > 4096\)\s*return false;",
             self.bridge,
         )
         self.assertIsNotNone(guard)
