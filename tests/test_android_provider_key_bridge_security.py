@@ -61,6 +61,21 @@ class AndroidProviderKeyBridgeSecurityTests(unittest.TestCase):
         persist = self.bridge.index("apiKeyStore.saveProviderKey(providerId, apiKey)")
         self.assertLess(guard.start(), persist)
 
+    def test_keystore_rejects_invalid_provider_ids_before_writing_preferences(self):
+        store_path = ROOT / "android-app/app/src/main/java/com/dsh017/android/ApiKeyStore.java"
+        store = store_path.read_text(encoding="utf-8")
+        start = store.index("synchronized boolean saveProviderKey(")
+        end = store.index("\n    private String encrypt(", start)
+        method = store[start:end]
+        self.assertRegex(
+            method,
+            r'providerId\.matches\("\[a-z0-9\]\[a-z0-9_\-\]\{0,47\}"\)',
+        )
+        validation = method.index('providerId.matches(')
+        write = method.index("preferences.edit()")
+        self.assertLess(validation, write)
+        self.assertIn("return false;", method[:write])
+
 
 if __name__ == "__main__":
     unittest.main()
