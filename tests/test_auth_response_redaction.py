@@ -19,8 +19,8 @@ class AuthResponseRedactionTests(unittest.TestCase):
         def health():
             return jsonify(ok=True)
 
-        @app.post("/api/admin-operation")
-        def admin_operation():
+        @app.post("/api/providers")
+        def provider_mutation():
             return jsonify(ok=True)
 
         install_auth(
@@ -63,7 +63,7 @@ class AuthResponseRedactionTests(unittest.TestCase):
         )
 
     def test_normal_token_denied_admin_operation_is_not_reflected(self):
-        response = self.remote("POST", "/api/admin-operation", self.normal_token)
+        response = self.remote("POST", "/api/providers", self.normal_token)
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
