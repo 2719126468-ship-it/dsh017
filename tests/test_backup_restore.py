@@ -200,6 +200,24 @@ class IsolatedBackupRestoreTests(unittest.TestCase):
         self.assertEqual(sentinel.read_text(encoding="utf-8"), "existing user data")
         self.assertFalse(target_presets.exists())
 
+    def test_restore_rejects_symlinked_parent_before_creating_any_destination(self):
+        archive_path = self.create_backup()
+        outside = self.root / "outside"
+        outside.mkdir()
+        linked_parent = self.root / "linked-parent"
+        linked_parent.symlink_to(outside, target_is_directory=True)
+        target_data = linked_parent / "new-data"
+        target_presets = self.root / "new-presets"
+
+        self.run_tool(
+            "restore", "--archive", archive_path, "--data-dir",
+            target_data, "--preset-dir", target_presets, expected=2,
+        )
+
+        self.assertFalse(target_data.exists())
+        self.assertFalse(target_presets.exists())
+        self.assertEqual(list(outside.iterdir()), [])
+
 
 if __name__ == "__main__":
     unittest.main()
