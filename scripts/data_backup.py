@@ -164,8 +164,12 @@ def _safe_member_name(name: str) -> bool:
 
 
 def _check_empty_destination(path: Path, label: str) -> None:
-    if path.is_symlink():
-        raise BackupError(label + " destination must not be a symlink")
+    # Reject symlinks in every existing path component, not only the leaf.
+    # Otherwise a missing child below a symlinked parent is created outside
+    # the caller-selected recovery tree.
+    for component in (path, *path.parents):
+        if component.is_symlink():
+            raise BackupError(label + " destination path must not contain symlinks")
     if path.exists() and (not path.is_dir() or any(path.iterdir())):
         raise BackupError(label + " destination must be a new or empty directory")
 
