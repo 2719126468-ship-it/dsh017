@@ -64,9 +64,12 @@ def _backup(args) -> Path:
         raise BackupError("database file not found or is a symlink: " + str(db_path))
     if preset_dir.is_symlink():
         raise BackupError("preset directory must not be a symlink")
+    # Validate every existing component before mkdir can follow a symlinked
+    # ancestor and create backup output outside the configured location.
+    for component in (backup_dir, *backup_dir.parents):
+        if component.is_symlink():
+            raise BackupError("backup path must not contain symlinks")
     backup_dir.mkdir(parents=True, exist_ok=True)
-    if backup_dir.is_symlink():
-        raise BackupError("backup directory must not be a symlink")
 
     with tempfile.TemporaryDirectory(prefix="dsh017-backup-") as temp_name:
         temp = Path(temp_name)
