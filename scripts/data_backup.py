@@ -62,8 +62,12 @@ def _backup(args) -> Path:
     data_dir, db_path, preset_dir, backup_dir = _resolve_sources(args)
     if not _regular_file(db_path):
         raise BackupError("database file not found or is a symlink: " + str(db_path))
-    if preset_dir.is_symlink():
-        raise BackupError("preset directory must not be a symlink")
+    # Reject symlinks anywhere in the configured preset source path. Checking
+    # only the leaf misses a missing child below a symlinked parent and can
+    # silently archive files outside the selected preset tree.
+    for component in (preset_dir, *preset_dir.parents):
+        if component.is_symlink():
+            raise BackupError("preset directory path must not contain symlinks")
     backup_dir.mkdir(parents=True, exist_ok=True)
     if backup_dir.is_symlink():
         raise BackupError("backup directory must not be a symlink")
