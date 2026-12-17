@@ -50,8 +50,18 @@ def _integrity_check(path: Path) -> None:
         raise BackupError("SQLite database is invalid") from exc
 
 
+def _reject_symlink_components(path: Path, label: str) -> None:
+    """Reject symlinks in an explicitly configured source path before resolving it."""
+    candidate = path.expanduser().absolute()
+    for component in (candidate, *candidate.parents):
+        if component.is_symlink():
+            raise BackupError(label + " path must not contain symlinks")
+
+
 def _resolve_sources(args):
-    data_dir = Path(args.data_dir or os.environ.get("DSH017_DATA_DIR", ROOT / "data")).expanduser().resolve()
+    raw_data_dir = Path(args.data_dir or os.environ.get("DSH017_DATA_DIR", ROOT / "data")).expanduser()
+    _reject_symlink_components(raw_data_dir, "data directory")
+    data_dir = raw_data_dir.resolve()
     db_path = Path(args.db_path or os.environ.get("DSH017_DB_PATH", data_dir / "bili_data.db")).expanduser().absolute()
     preset_dir = Path(args.preset_dir or os.environ.get("DSH017_PRESET_DIR", ROOT / "presets")).expanduser().absolute()
     backup_dir = Path(args.backup_dir or os.environ.get("DSH017_BACKUP_DIR", data_dir / "backup")).expanduser().absolute()
