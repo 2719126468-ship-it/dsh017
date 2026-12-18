@@ -78,7 +78,7 @@ jobs:
           name: DSH017-CI-${{ matrix.artifact }}
           path: dist/DSH017-CI-${{ matrix.artifact }}.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   build-release:
     name: Sign Release ${{ matrix.artifact }}
@@ -178,7 +178,7 @@ jobs:
           name: DSH017-${{ matrix.artifact }}-SIGNED
           path: dist/*
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3
 
   publish-release:
     name: Publish signed GitHub Release
