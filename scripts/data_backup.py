@@ -38,6 +38,14 @@ def _regular_file(path: Path) -> bool:
     return path.is_file() and not path.is_symlink()
 
 
+def _reject_symlink_ancestors(path: Path, label: str) -> None:
+    """Reject a path that traverses any existing symbolic-link component."""
+    candidate = path.expanduser().absolute()
+    for component in (candidate, *candidate.parents):
+        if component.is_symlink():
+            raise BackupError(label + " path must not contain symlinks")
+
+
 def _integrity_check(path: Path) -> None:
     if not _regular_file(path):
         raise BackupError("database snapshot is missing or not a regular file")
@@ -182,6 +190,7 @@ def _restore(args) -> tuple[Path, Path]:
         or db_name in ("providers.json", "provider_secrets.json", "auth_token", "admin_token", "backup")
     ):
         raise BackupError("database filename must be a safe, non-reserved file name")
+    _reject_symlink_ancestors(archive_path, "backup archive")
     if not _regular_file(archive_path):
         raise BackupError("backup archive not found or is not a regular file")
     data_resolved = data_dir.resolve()
