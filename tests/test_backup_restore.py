@@ -201,5 +201,34 @@ class IsolatedBackupRestoreTests(unittest.TestCase):
         self.assertFalse(target_presets.exists())
 
 
+    def test_corrupt_archive_preserves_precreated_empty_destinations(self):
+        archive_path = self.create_backup()
+        corrupt = self.root / "incomplete.tar.gz"
+        with tarfile.open(archive_path, "r:gz") as source, tarfile.open(corrupt, "w:gz") as target:
+            for member in source.getmembers():
+                stream = source.extractfile(member)
+                data = stream.read() if stream is not None else b""
+                if member.name == "database.sqlite3":
+                    data = b"not a database"
+                info = tarfile.TarInfo(member.name)
+                info.size = len(data)
+                info.mode = 0o600
+                target.addfile(info, io.BytesIO(data))
+
+        restored_data = self.root / "precreated-data"
+        restored_presets = self.root / "precreated-presets"
+        restored_data.mkdir()
+        restored_presets.mkdir()
+
+        self.run_tool(
+            "restore", "--archive", corrupt, "--data-dir",
+            restored_data, "--preset-dir", restored_presets, expected=2,
+        )
+        self.assertEqual(list(restored_data.iterdir()), [])
+        self.assertEqual(list(restored_presets.iterdir()), [])
+        self.assertTrue(restored_data.is_dir())
+        self.assertTrue(restored_presets.is_dir())
+
+
 if __name__ == "__main__":
     unittest.main()
