@@ -204,7 +204,16 @@ class IsolatedBackupRestoreTests(unittest.TestCase):
     def test_corrupt_archive_preserves_precreated_empty_destinations(self):
         archive_path = self.create_backup()
         corrupt = self.root / "incomplete.tar.gz"
-        corrupt.write_bytes(archive_path.read_bytes()[:-24])
+        with tarfile.open(archive_path, "r:gz") as source, tarfile.open(corrupt, "w:gz") as target:
+            for member in source.getmembers():
+                stream = source.extractfile(member)
+                data = stream.read() if stream is not None else b""
+                if member.name == "database.sqlite3":
+                    data = b"not a database"
+                info = tarfile.TarInfo(member.name)
+                info.size = len(data)
+                info.mode = 0o600
+                target.addfile(info, io.BytesIO(data))
 
         restored_data = self.root / "precreated-data"
         restored_presets = self.root / "precreated-presets"
