@@ -201,5 +201,25 @@ class IsolatedBackupRestoreTests(unittest.TestCase):
         self.assertFalse(target_presets.exists())
 
 
+    def test_corrupt_archive_preserves_precreated_empty_destinations(self):
+        archive_path = self.create_backup()
+        corrupt = self.root / "incomplete.tar.gz"
+        corrupt.write_bytes(archive_path.read_bytes()[:-24])
+
+        restored_data = self.root / "precreated-data"
+        restored_presets = self.root / "precreated-presets"
+        restored_data.mkdir()
+        restored_presets.mkdir()
+
+        self.run_tool(
+            "restore", "--archive", corrupt, "--data-dir",
+            restored_data, "--preset-dir", restored_presets, expected=2,
+        )
+        self.assertEqual(list(restored_data.iterdir()), [])
+        self.assertEqual(list(restored_presets.iterdir()), [])
+        self.assertTrue(restored_data.is_dir())
+        self.assertTrue(restored_presets.is_dir())
+
+
 if __name__ == "__main__":
     unittest.main()
